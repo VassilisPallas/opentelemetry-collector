@@ -69,6 +69,9 @@ $defs:
         description: 'StorageID if not empty, enables the persistent storage and uses the component specified as a storage extension for the persistent queue.'
         x-optional: true
         $ref: go.opentelemetry.io/collector/config/configstorage.ID
+      drain_on_shutdown:
+        description: DrainOnShutdown when true, sends all items left in the persistent queue before shutting down. Only valid when `storage` is configured.
+        type: boolean
       wait_for_result:
         description: WaitForResult determines if incoming requests are blocked until the request is processed or not. Currently, this option is not available when persistent queue is configured using the storage configuration.
         type: boolean
