@@ -90,6 +90,10 @@ type persistentQueue[T request.Request] struct {
 	stopped         bool
 
 	blockOnOverflow bool
+	drainOnShutdown bool
+	// drainDone is set once the drain finished and the base client reference was released.
+	drainDone bool
+	// TODO: add a timeout for the drain on shutdown
 }
 
 // newPersistentQueue creates a new queue backed by file storage; name and signal must be a unique combination that identifies the queue storage
@@ -106,6 +110,7 @@ func newPersistentQueue[T request.Request](set Settings[T]) readableQueue[T] {
 		id:              set.ID,
 		signal:          set.Signal,
 		blockOnOverflow: set.BlockOnOverflow,
+		drainOnShutdown: set.DrainOnShutdown,
 	}
 	pq.hasMoreElements = sync.NewCond(&pq.mu)
 	pq.hasMoreSpace = newCond(&pq.mu)
@@ -252,6 +257,12 @@ func (pq *persistentQueue[T]) Shutdown(ctx context.Context) error {
 	// Mark this queue as stopped, so consumer don't start any more work.
 	pq.stopped = true
 	pq.hasMoreElements.Broadcast()
+
+	// Read releases the base reference once the queue is drained.
+	if pq.drainOnShutdown {
+		return nil
+	}
+
 	return pq.unrefClient(ctx)
 }
 
@@ -322,7 +333,7 @@ func (pq *persistentQueue[T]) Read(ctx context.Context) (context.Context, T, Don
 	defer pq.mu.Unlock()
 
 	for {
-		if pq.stopped {
+		if !pq.drainOnShutdown && pq.stopped {
 			var req T
 			return context.Background(), req, nil, false
 		}
@@ -342,6 +353,17 @@ func (pq *persistentQueue[T]) Read(ctx context.Context) (context.Context, T, Don
 			}
 			// More space available, data was dropped.
 			pq.hasMoreSpace.Signal()
+		}
+
+		if pq.drainOnShutdown && pq.stopped {
+			if !pq.drainDone {
+				pq.drainDone = true
+				if err := pq.unrefClient(context.Background()); err != nil {
+					pq.logger.Error("Error closing the storage client", zap.Error(err))
+				}
+			}
+			var req T
+			return context.Background(), req, nil, false
 		}
 
 		// TODO: Need to change the Queue interface to return an error to allow distinguish between shutdown and context canceled.
