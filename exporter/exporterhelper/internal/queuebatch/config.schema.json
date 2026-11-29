@@ -119,6 +119,10 @@
           "type": "boolean",
           "description": "Determines the behavior when the component's TotalSize limit is reached.\nIf true, the component will wait for space; otherwise, operations will immediately return a retryable error.\n"
         },
+        "drain_on_shutdown": {
+          "type": "boolean",
+          "description": "When true, sends all items left in the persistent queue before shutting down.\nOnly valid when `storage` is configured.\n"
+        },
         "num_consumers": {
           "type": "integer",
           "description": "Is the maximum number of concurrent consumers from the queue.\nThis applies across all different optional configurations from above \n(e.g. wait_for_result, block_on_overflow, storage, etc.).\n",

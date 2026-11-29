@@ -30,6 +30,11 @@ exported_configs:
         description: |
           Determines the behavior when the component's TotalSize limit is reached.
           If true, the component will wait for space; otherwise, operations will immediately return a retryable error.
+      drain_on_shutdown:
+        type: bool
+        description: |
+          When true, sends all items left in the persistent queue before shutting down.
+          Only valid when `storage` is configured.
       storage:
         type: string
         optional: true

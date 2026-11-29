@@ -86,6 +86,10 @@ type Config struct {
 	// If true, the component will wait for space; otherwise, operations will immediately return a retryable error.
 	BlockOnOverflow bool `mapstructure:"block_on_overflow,omitempty"`
 
+	// DrainOnShutdown when true, sends all items left in the persistent queue before shutting down.
+	// Only valid when `storage` is configured.
+	DrainOnShutdown bool `mapstructure:"drain_on_shutdown,omitempty"`
+
 	// StorageID if not empty, enables the persistent storage and uses the component specified
 	// as a storage extension for the persistent queue.
 	StorageID configoptional.Optional[configstorage.ID] `mapstructure:"storage,omitempty"`
