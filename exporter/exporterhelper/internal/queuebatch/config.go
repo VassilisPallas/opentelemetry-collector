@@ -37,6 +37,11 @@ func validateConfig(cfg *Config) error {
 		return errors.New("`wait_for_result` is not supported with a persistent queue configured with `storage`")
 	}
 
+	// Only support drain on shutdown for persistent queue.
+	if !cfg.StorageID.HasValue() && cfg.DrainOnShutdown {
+		return errors.New("`drain_on_shutdown` is not supported without a persistent queue configured with `storage`")
+	}
+
 	if cfg.Batch.HasValue() && cfg.Batch.Get().Sizer == cfg.Sizer {
 		// Avoid situations where the queue is not able to hold any data.
 		if cfg.Batch.Get().MinSize > cfg.QueueSize {

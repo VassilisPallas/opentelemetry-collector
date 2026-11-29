@@ -65,6 +65,7 @@ func NewQueueBatch(
 		NumConsumers:     cfg.NumConsumers,
 		WaitForResult:    cfg.WaitForResult,
 		BlockOnOverflow:  cfg.BlockOnOverflow,
+		DrainOnShutdown:  cfg.DrainOnShutdown,
 		Signal:           set.Signal,
 		StorageID:        cfg.StorageID,
 		ReferenceCounter: set.ReferenceCounter,
