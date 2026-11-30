@@ -935,11 +935,45 @@ func TestPersistentQueue_DrainSendsAllItems(t *testing.T) {
 	_, _, _, ok := ps.Read(context.Background())
 	require.False(t, ok)
 	assert.True(t, ps.client.(*storagetest.MockStorageClient).IsClosed())
+	assert.Equal(t, int64(0), ps.refClient)
+
+	// Another consumer reading after the drain ended must not release the client reference again.
+	_, _, _, ok = ps.Read(context.Background())
+	require.False(t, ok)
+	assert.Equal(t, int64(0), ps.refClient)
 
 	// Nothing is left in storage.
 	newPs := createTestPersistentQueueWithRequestsSizer(t, ext, 1000)
 	assert.Equal(t, int64(0), newPs.Size())
 	require.NoError(t, newPs.Shutdown(context.Background()))
+}
+
+func TestPersistentQueue_DrainWithItemInFlight(t *testing.T) {
+	ext := storagetest.NewMockStorageExtension(nil)
+	ps := createTestPersistentQueueWithDrain(t, ext, time.Minute)
+
+	for range 3 {
+		require.NoError(t, ps.Offer(context.Background(), intRequest(50)))
+	}
+
+	// One item is being sent when Shutdown is called.
+	_, _, inFlightDone, ok := ps.Read(context.Background())
+	require.True(t, ok)
+	require.NoError(t, ps.Shutdown(context.Background()))
+
+	// Draining: the other items are still handed out.
+	for range 2 {
+		require.True(t, consume(ps, func(context.Context, intRequest) error { return nil }))
+	}
+
+	// The drain ended, but the client stays open while the in-flight item is not done.
+	_, _, _, ok = ps.Read(context.Background())
+	require.False(t, ok)
+	assert.False(t, ps.client.(*storagetest.MockStorageClient).IsClosed())
+
+	// Once the in-flight item is done, the client is closed.
+	inFlightDone.OnDone(nil)
+	assert.True(t, ps.client.(*storagetest.MockStorageClient).IsClosed())
 }
 
 func TestPersistentQueue_DrainStopsAtDeadline(t *testing.T) {
