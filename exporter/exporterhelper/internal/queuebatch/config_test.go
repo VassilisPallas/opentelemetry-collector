@@ -154,6 +154,7 @@ func TestUnmarshal(t *testing.T) {
 			NumConsumers: 10,
 			QueueSize:    1_000,
 			Batch:        configoptional.Default(NewDefaultBatchConfig()),
+			StorageDrain: configoptional.Default(NewDefaultStorageDrainConfig()),
 		})
 	}
 	tests := []struct {
@@ -222,6 +223,32 @@ func TestUnmarshal(t *testing.T) {
 			expectedCfg: func() configoptional.Optional[Config] {
 				cfg := newBaseCfg()
 				cfg.Get().Batch = configoptional.None[BatchConfig]()
+				return cfg
+			},
+		},
+		{
+			path:        "storage_drain_unset.yaml",
+			expectedCfg: newBaseCfg,
+		},
+		{
+			path: "storage_drain_set_empty.yaml",
+			expectedCfg: func() configoptional.Optional[Config] {
+				cfg := newBaseCfg()
+				// storage drain works only when a storage is set`
+				cfg.Get().StorageID = configoptional.Some(configstorage.ID(component.MustNewID("test")))
+				cfg.Get().StorageDrain = configoptional.Some(NewDefaultStorageDrainConfig())
+				return cfg
+			},
+		},
+		{
+			path: "storage_drain_set_nonempty_timeout.yaml",
+			expectedCfg: func() configoptional.Optional[Config] {
+				cfg := newBaseCfg()
+				// storage drain works only when a storage is set
+				cfg.Get().StorageID = configoptional.Some(configstorage.ID(component.MustNewID("test")))
+				cfg.Get().StorageDrain = configoptional.Some(StorageDrainConfig{
+					Timeout: 10 * time.Second,
+				})
 				return cfg
 			},
 		},

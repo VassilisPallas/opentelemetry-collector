@@ -1,0 +1,3 @@
+storage: "test"
+storage_drain:
+  timeout: 10s
