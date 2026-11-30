@@ -284,6 +284,16 @@ func createTestPersistentQueue(tb testing.TB, ext storage.Extension, sizerType r
 	return pq.(*persistentQueue[intRequest])
 }
 
+func createTestPersistentQueueWithDrain(tb testing.TB, ext storage.Extension, drainTimeout time.Duration) *persistentQueue[intRequest] {
+	tb.Helper()
+
+	set := newSettingsWithStorage(request.SizerTypeRequests, 1000)
+	set.StorageDrainTimeout = drainTimeout
+	pq := newPersistentQueue(set)
+	require.NoError(tb, pq.Start(context.Background(), hosttest.NewHost(map[component.ID]component.Component{{}: ext})))
+	return pq.(*persistentQueue[intRequest])
+}
+
 func TestPersistentQueue_FullCapacity(t *testing.T) {
 	tests := []struct {
 		name           string
@@ -886,6 +896,75 @@ func TestPersistentQueue_ShutdownWhileConsuming(t *testing.T) {
 	assert.False(t, ps.client.(*storagetest.MockStorageClient).IsClosed())
 	done.OnDone(nil)
 	assert.True(t, ps.client.(*storagetest.MockStorageClient).IsClosed())
+}
+
+func TestPersistentQueue_NoDrainByDefault(t *testing.T) {
+	ext := storagetest.NewMockStorageExtension(nil)
+	ps := createTestPersistentQueueWithRequestsSizer(t, ext, 1000)
+
+	require.NoError(t, ps.Offer(context.Background(), intRequest(50)))
+	require.NoError(t, ps.Shutdown(context.Background()))
+
+	// Without draining, nothing is read after Shutdown.
+	_, _, _, ok := ps.Read(context.Background())
+	require.False(t, ok)
+	assert.True(t, ps.client.(*storagetest.MockStorageClient).IsClosed())
+
+	// The item stays in storage.
+	newPs := createTestPersistentQueueWithRequestsSizer(t, ext, 1000)
+	assert.Equal(t, int64(1), newPs.Size())
+	require.NoError(t, newPs.Shutdown(context.Background()))
+}
+
+func TestPersistentQueue_DrainSendsAllItems(t *testing.T) {
+	ext := storagetest.NewMockStorageExtension(nil)
+	ps := createTestPersistentQueueWithDrain(t, ext, time.Minute)
+
+	for range 3 {
+		require.NoError(t, ps.Offer(context.Background(), intRequest(50)))
+	}
+	require.NoError(t, ps.Shutdown(context.Background()))
+
+	// Draining: the client stays open and all items are still handed out after Shutdown.
+	assert.False(t, ps.client.(*storagetest.MockStorageClient).IsClosed())
+	for range 3 {
+		require.True(t, consume(ps, func(context.Context, intRequest) error { return nil }))
+	}
+
+	// The queue is empty, so the drain ends and the client is closed.
+	_, _, _, ok := ps.Read(context.Background())
+	require.False(t, ok)
+	assert.True(t, ps.client.(*storagetest.MockStorageClient).IsClosed())
+
+	// Nothing is left in storage.
+	newPs := createTestPersistentQueueWithRequestsSizer(t, ext, 1000)
+	assert.Equal(t, int64(0), newPs.Size())
+	require.NoError(t, newPs.Shutdown(context.Background()))
+}
+
+func TestPersistentQueue_DrainStopsAtDeadline(t *testing.T) {
+	ext := storagetest.NewMockStorageExtension(nil)
+	ps := createTestPersistentQueueWithDrain(t, ext, time.Minute)
+
+	for range 3 {
+		require.NoError(t, ps.Offer(context.Background(), intRequest(50)))
+	}
+	require.NoError(t, ps.Shutdown(context.Background()))
+
+	// Draining: the first item is still handed out after Shutdown.
+	require.True(t, consume(ps, func(context.Context, intRequest) error { return nil }))
+
+	// Simulate the drain timeout expiring.
+	ps.drainDeadline = time.Now().Add(-time.Second)
+
+	// The drain stops, the client is closed and the remaining items stay in storage.
+	_, _, _, ok := ps.Read(context.Background())
+	require.False(t, ok)
+	assert.True(t, ps.client.(*storagetest.MockStorageClient).IsClosed())
+
+	newPs := createTestPersistentQueueWithRequestsSizer(t, ext, 1000)
+	assert.Equal(t, int64(2), newPs.Size())
+	require.NoError(t, newPs.Shutdown(context.Background()))
 }
 
 func TestPersistentQueue_StorageFull(t *testing.T) {
