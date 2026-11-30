@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"strconv"
 	"sync"
+	"time"
 
 	"go.uber.org/zap"
 	"google.golang.org/protobuf/proto"
@@ -69,17 +70,18 @@ var indexDonePool = sync.Pool{
 //	 index          index   x
 //	                        xxxx deleted
 type persistentQueue[T request.Request] struct {
-	logger      *zap.Logger
-	client      storage.Client
-	encoding    Encoding[T]
-	capacity    int64
-	sizerType   request.SizerType
-	activeSizer request.Sizer
-	itemsSizer  request.Sizer
-	bytesSizer  request.Sizer
-	storageID   configstorage.ID
-	id          component.ID
-	signal      pipeline.Signal
+	logger       *zap.Logger
+	client       storage.Client
+	encoding     Encoding[T]
+	capacity     int64
+	sizerType    request.SizerType
+	activeSizer  request.Sizer
+	itemsSizer   request.Sizer
+	bytesSizer   request.Sizer
+	storageID    configstorage.ID
+	id           component.ID
+	signal       pipeline.Signal
+	drainTimeout time.Duration
 
 	// mu guards everything declared below.
 	mu              sync.Mutex
@@ -90,10 +92,8 @@ type persistentQueue[T request.Request] struct {
 	stopped         bool
 
 	blockOnOverflow bool
-	drainOnShutdown bool
-	// drainDone is set once the drain finished and the base client reference was released.
-	drainDone bool
-	// TODO: add a timeout for the drain on shutdown
+	drainDone       bool
+	drainDeadline   time.Time
 }
 
 // newPersistentQueue creates a new queue backed by file storage; name and signal must be a unique combination that identifies the queue storage
@@ -110,7 +110,7 @@ func newPersistentQueue[T request.Request](set Settings[T]) readableQueue[T] {
 		id:              set.ID,
 		signal:          set.Signal,
 		blockOnOverflow: set.BlockOnOverflow,
-		drainOnShutdown: set.DrainOnShutdown,
+		drainTimeout:    set.StorageDrainTimeout,
 	}
 	pq.hasMoreElements = sync.NewCond(&pq.mu)
 	pq.hasMoreSpace = newCond(&pq.mu)
@@ -258,8 +258,9 @@ func (pq *persistentQueue[T]) Shutdown(ctx context.Context) error {
 	pq.stopped = true
 	pq.hasMoreElements.Broadcast()
 
-	// Read releases the base reference once the queue is drained.
-	if pq.drainOnShutdown {
+	// Read releases the base reference once the drain ends.
+	if pq.drainTimeout > 0 {
+		pq.drainDeadline = time.Now().Add(pq.drainTimeout)
 		return nil
 	}
 
@@ -333,7 +334,9 @@ func (pq *persistentQueue[T]) Read(ctx context.Context) (context.Context, T, Don
 	defer pq.mu.Unlock()
 
 	for {
-		if !pq.drainOnShutdown && pq.stopped {
+		if pq.stopped && !pq.canDrain() {
+			pq.endDrain()
+
 			var req T
 			return context.Background(), req, nil, false
 		}
@@ -355,20 +358,33 @@ func (pq *persistentQueue[T]) Read(ctx context.Context) (context.Context, T, Don
 			pq.hasMoreSpace.Signal()
 		}
 
-		if pq.drainOnShutdown && pq.stopped {
-			if !pq.drainDone {
-				pq.drainDone = true
-				if err := pq.unrefClient(context.Background()); err != nil {
-					pq.logger.Error("Error closing the storage client", zap.Error(err))
-				}
-			}
-			var req T
-			return context.Background(), req, nil, false
+		if pq.stopped {
+			// Queue is empty now; the check at the top ends the drain.
+			continue
 		}
 
 		// TODO: Need to change the Queue interface to return an error to allow distinguish between shutdown and context canceled.
 		//  Until then use the sync.Cond.
 		pq.hasMoreElements.Wait()
+	}
+}
+
+// canDrain reports whether a stopped queue should keep exporting items. Callers MUST hold the mutex.
+func (pq *persistentQueue[T]) canDrain() bool {
+	return pq.drainTimeout > 0 &&
+		time.Now().Before(pq.drainDeadline) &&
+		pq.metadata.ReadIndex != pq.metadata.WriteIndex // if there are still items in the queue
+}
+
+// endDrain releases the base reference once the drain ends. Callers MUST hold the mutex.
+func (pq *persistentQueue[T]) endDrain() {
+	if pq.drainTimeout == 0 || pq.drainDone {
+		return
+	}
+
+	pq.drainDone = true
+	if err := pq.unrefClient(context.Background()); err != nil {
+		pq.logger.Error("Error closing the storage client", zap.Error(err))
 	}
 }
 

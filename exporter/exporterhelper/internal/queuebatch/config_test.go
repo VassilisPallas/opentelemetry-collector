@@ -30,13 +30,13 @@ func TestConfig_Validate(t *testing.T) {
 	require.EqualError(t, confmap.Validate(cfg), "`wait_for_result` is not supported with a persistent queue configured with `storage`")
 
 	cfg = newTestConfig()
-	cfg.DrainOnShutdown = true
+	cfg.StorageDrain = configoptional.Some(NewDefaultStorageDrainConfig())
 	cfg.StorageID = configoptional.Some(storageID)
 	require.NoError(t, confmap.Validate(cfg))
 
 	cfg = newTestConfig()
-	cfg.DrainOnShutdown = true
-	require.EqualError(t, confmap.Validate(cfg), "`drain_on_shutdown` is not supported without a persistent queue configured with `storage`")
+	cfg.StorageDrain = configoptional.Some(NewDefaultStorageDrainConfig())
+	require.EqualError(t, confmap.Validate(cfg), "`storage_drain` is not supported without a persistent queue configured with `storage`")
 
 	cfg = newTestConfig()
 	cfg.QueueSize = cfg.Batch.Get().MinSize - 1

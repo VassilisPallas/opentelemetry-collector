@@ -40,6 +40,15 @@ $defs:
         type: array
         items:
           type: string
+  storage_drain_config:
+    description: StorageDrainConfig defines a configuration for draining the persistent queue on shutdown.
+    type: object
+    properties:
+      timeout:
+        description: Timeout determines the maximum time to keep sending items that are left in the queue after the component is stopped. Items not sent before the timeout stay in storage and are lost if the next collector instance does not reuse it.
+        type: string
+        x-customType: time.Duration
+        format: duration
   config:
     description: Config defines configuration for queueing and batching incoming requests.
     type: object
@@ -69,9 +78,10 @@ $defs:
         description: 'StorageID if not empty, enables the persistent storage and uses the component specified as a storage extension for the persistent queue.'
         x-optional: true
         $ref: go.opentelemetry.io/collector/config/configstorage.ID
-      drain_on_shutdown:
-        description: DrainOnShutdown when true, sends all items left in the persistent queue before shutting down. Only valid when `storage` is configured.
-        type: boolean
+      storage_drain:
+        description: StorageDrain if set, the component will try to send all items left in the queue after it is stopped. This option is useful when the storage is not kept across restarts (e.g. a Kubernetes emptyDir or a node-local path). This option is only valid when `storage` is configured.
+        x-optional: true
+        $ref: storage_drain_config
       wait_for_result:
         description: WaitForResult determines if incoming requests are blocked until the request is processed or not. Currently, this option is not available when persistent queue is configured using the storage configuration.
         type: boolean

@@ -26,6 +26,8 @@ import (
 // Batching is disabled by default, unless the
 // pkg.exporterhelper.queueBatchEnabled feature gate is enabled. See
 // https://github.com/open-telemetry/opentelemetry-collector/blob/main/docs/rfcs/batching-migration.md.
+//
+// Storage drain is disabled by default.
 func NewDefaultQueueConfig() queuebatch.Config {
 	batchCfg := queuebatch.NewDefaultBatchConfig()
 	var batch configoptional.Optional[queuebatch.BatchConfig]
@@ -34,12 +36,17 @@ func NewDefaultQueueConfig() queuebatch.Config {
 	} else {
 		batch = configoptional.Default(batchCfg)
 	}
+
+	storageDrainCfg := queuebatch.NewDefaultStorageDrainConfig()
+	storageDrain := configoptional.Default(storageDrainCfg)
+
 	return queuebatch.Config{
 		Sizer:           request.SizerTypeRequests,
 		NumConsumers:    10,
 		QueueSize:       1_000,
 		BlockOnOverflow: false,
 		Batch:           batch,
+		StorageDrain:    storageDrain,
 	}
 }
 

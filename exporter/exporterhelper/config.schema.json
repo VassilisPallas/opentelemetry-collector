@@ -145,10 +145,6 @@
           "type": "boolean",
           "description": "Determines the behavior when the component's TotalSize limit is reached.\nIf true, the component will wait for space; otherwise, operations will immediately return a retryable error.\n"
         },
-        "drain_on_shutdown": {
-          "type": "boolean",
-          "description": "When true, sends all items left in the persistent queue before shutting down.\nOnly valid when `storage` is configured.\n"
-        },
         "num_consumers": {
           "type": "integer",
           "description": "Is the maximum number of concurrent consumers from the queue.\nThis applies across all different optional configurations from above \n(e.g. wait_for_result, block_on_overflow, storage, etc.).\n",
@@ -166,6 +162,19 @@
         "storage": {
           "type": "string",
           "description": "If not empty, enables the persistent storage and uses the component specified\nas a storage extension for the persistent queue.\n"
+        },
+        "storage_drain": {
+          "type": "object",
+          "properties": {
+            "timeout": {
+              "type": "string",
+              "description": "Determines the maximum time to keep sending items that are left in the queue after the component is stopped.\nItems not sent before the timeout stay in storage and are lost if the next collector instance does not reuse it.\n",
+              "default": "30s",
+              "exclusiveMinimum": 0,
+              "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+$"
+            }
+          },
+          "description": "If set, the component will try to send all items left in the queue after it is stopped.\nThis option is useful when the storage is not kept across restarts (e.g. a Kubernetes emptyDir or a node-local path).\nThis option is only valid when `storage` is configured.\n"
         },
         "wait_for_result": {
           "type": "boolean",

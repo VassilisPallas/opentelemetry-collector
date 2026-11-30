@@ -86,13 +86,14 @@ type Config struct {
 	// If true, the component will wait for space; otherwise, operations will immediately return a retryable error.
 	BlockOnOverflow bool `mapstructure:"block_on_overflow,omitempty"`
 
-	// DrainOnShutdown when true, sends all items left in the persistent queue before shutting down.
-	// Only valid when `storage` is configured.
-	DrainOnShutdown bool `mapstructure:"drain_on_shutdown,omitempty"`
-
 	// StorageID if not empty, enables the persistent storage and uses the component specified
 	// as a storage extension for the persistent queue.
 	StorageID configoptional.Optional[configstorage.ID] `mapstructure:"storage,omitempty"`
+
+	// StorageDrain if set, the component will try to send all items left in the queue after it is stopped.
+	// This option is useful when the storage is not kept across restarts (e.g. a Kubernetes emptyDir or a node-local path).
+	// This option is only valid when `storage` is configured.
+	StorageDrain configoptional.Optional[StorageDrainConfig] `mapstructure:"storage_drain,omitempty"`
 
 	// NumConsumers is the maximum number of concurrent consumers from the queue.
 	// This applies across all different optional configurations from above
@@ -178,5 +179,35 @@ func NewDefaultPartitionConfig() PartitionConfig {
 	return PartitionConfig{
 		CacheSize:   10000,
 		IdleTimeout: 1*time.Minute + 30*time.Second,
+	}
+}
+
+// StorageDrainConfig defines a configuration for draining the persistent queue on shutdown.
+type StorageDrainConfig struct {
+	// Timeout determines the maximum time to keep sending items that are left in the queue after the component is stopped.
+	// Items not sent before the timeout stay in storage and are lost if the next collector instance does not reuse it.
+	Timeout time.Duration `mapstructure:"timeout"`
+
+	// prevent unkeyed literal initialization
+	_ struct{}
+}
+
+// Validate validates the StorageDrainConfig fields according to schema annotations.
+// Called by confmap on config resolution. Don't call it explicitly to avoid duplicate errors.
+func (c *StorageDrainConfig) Validate() error {
+	var err error
+
+	if c.Timeout <= 0 {
+		err = errors.Join(err, errors.New("timeout value must be greater than 0"))
+	}
+
+	return err
+}
+
+// NewDefaultStorageDrainConfig returns a new StorageDrainConfig with its default values applied.
+// Prefer this over an empty struct literal so default changes stay in sync automatically.
+func NewDefaultStorageDrainConfig() StorageDrainConfig {
+	return StorageDrainConfig{
+		Timeout: 30 * time.Second,
 	}
 }

@@ -6,6 +6,7 @@ package queuebatch // import "go.opentelemetry.io/collector/exporter/exporterhel
 import (
 	"context"
 	"errors"
+	"time"
 
 	"go.opentelemetry.io/collector/component"
 	"go.opentelemetry.io/collector/exporter/exporterhelper/internal/queue"
@@ -59,20 +60,25 @@ func NewQueueBatch(
 		cfg.NumConsumers = 1
 	}
 
+	var drainTimeout time.Duration
+	if cfg.StorageDrain.HasValue() {
+		drainTimeout = cfg.StorageDrain.Get().Timeout
+	}
+
 	q, err := queue.NewQueue(queue.Settings[request.Request]{
-		SizerType:        cfg.Sizer,
-		Capacity:         cfg.QueueSize,
-		NumConsumers:     cfg.NumConsumers,
-		WaitForResult:    cfg.WaitForResult,
-		BlockOnOverflow:  cfg.BlockOnOverflow,
-		DrainOnShutdown:  cfg.DrainOnShutdown,
-		Signal:           set.Signal,
-		StorageID:        cfg.StorageID,
-		ReferenceCounter: set.ReferenceCounter,
-		Encoding:         set.Encoding,
-		ID:               set.ID,
-		Telemetry:        set.Telemetry,
-		ObsMetrics:       set.ObsMetrics,
+		SizerType:           cfg.Sizer,
+		Capacity:            cfg.QueueSize,
+		NumConsumers:        cfg.NumConsumers,
+		WaitForResult:       cfg.WaitForResult,
+		BlockOnOverflow:     cfg.BlockOnOverflow,
+		StorageDrainTimeout: drainTimeout,
+		Signal:              set.Signal,
+		StorageID:           cfg.StorageID,
+		ReferenceCounter:    set.ReferenceCounter,
+		Encoding:            set.Encoding,
+		ID:                  set.ID,
+		Telemetry:           set.Telemetry,
+		ObsMetrics:          set.ObsMetrics,
 	}, b.Consume)
 	if err != nil {
 		return nil, err

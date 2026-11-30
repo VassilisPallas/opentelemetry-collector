@@ -30,11 +30,6 @@ exported_configs:
         description: |
           Determines the behavior when the component's TotalSize limit is reached.
           If true, the component will wait for space; otherwise, operations will immediately return a retryable error.
-      drain_on_shutdown:
-        type: bool
-        description: |
-          When true, sends all items left in the persistent queue before shutting down.
-          Only valid when `storage` is configured.
       storage:
         type: string
         optional: true
@@ -44,6 +39,13 @@ exported_configs:
         go_struct:
           type: go.opentelemetry.io/collector/config/configstorage.ID
           field_name: StorageID
+      storage_drain:
+        $ref: storage_drain_config
+        optional: true
+        description: |
+          If set, the component will try to send all items left in the queue after it is stopped.
+          This option is useful when the storage is not kept across restarts (e.g. a Kubernetes emptyDir or a node-local path).
+          This option is only valid when `storage` is configured.
       num_consumers:
         type: int
         description: |
@@ -89,6 +91,16 @@ exported_configs:
         description: Defines the partitioning of the batches configuration.
     go_struct:
       custom_validator:
+  storage_drain_config:
+    description: Defines a configuration for draining the persistent queue on shutdown.
+    properties:
+      timeout:
+        type: duration
+        description: |
+          Determines the maximum time to keep sending items that are left in the queue after the component is stopped.
+          Items not sent before the timeout stay in storage and are lost if the next collector instance does not reuse it.
+        default: 30s
+        exclusiveMinimum: 0
   partition_config:
     description: Defines a configuration for partitioning requests based on metadata keys.
     properties:

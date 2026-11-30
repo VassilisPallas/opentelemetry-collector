@@ -38,8 +38,8 @@ func validateConfig(cfg *Config) error {
 	}
 
 	// Only support drain on shutdown for persistent queue.
-	if !cfg.StorageID.HasValue() && cfg.DrainOnShutdown {
-		return errors.New("`drain_on_shutdown` is not supported without a persistent queue configured with `storage`")
+	if !cfg.StorageID.HasValue() && cfg.StorageDrain.HasValue() {
+		return errors.New("`storage_drain` is not supported without a persistent queue configured with `storage`")
 	}
 
 	if cfg.Batch.HasValue() && cfg.Batch.Get().Sizer == cfg.Sizer {

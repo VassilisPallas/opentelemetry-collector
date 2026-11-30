@@ -56,3 +56,10 @@ func TestPartitionConfigValidate_ExclusiveMinimumIdleTimeout(t *testing.T) {
 
 	require.ErrorContains(t, cfg.Validate(), "idle_timeout value must be greater than 0")
 }
+
+func TestStorageDrainConfigValidate_ExclusiveMinimumTimeout(t *testing.T) {
+	cfg := NewDefaultStorageDrainConfig()
+	cfg.Timeout = 0
+
+	require.ErrorContains(t, cfg.Validate(), "timeout value must be greater than 0")
+}
